@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a0b22">
+<meta name="robots" content="noindex">
+<title>Tokyo 2027 price tracker</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a0b22'/%3E%3Ccircle cx='44' cy='18' r='8' fill='%23ffd27a'/%3E%3Cpath d='M8 56V34h8v-8h6v30h4V22h10v34h4V30h8v26h8V40h4v16z' fill='%23ff4fa3'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hero">
+  <svg class="skyline" id="skyline" viewBox="0 0 400 120" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg>
+  <div class="hero-inner">
+    <p class="kicker">Melbourne &rarr; Tokyo &middot; May 2027</p>
+    <h1>Tokyo <span class="neon">2027</span></h1>
+    <p class="sub" id="event-line">Four mates. One con. Prices watched daily so nobody has to.</p>
+    <div class="countdown" id="countdown" role="timer" aria-label="Countdown to the doors opening"></div>
+    <p class="checked" id="checked-line"></p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="banners"></div>
+
+  <section class="card" id="you" aria-labelledby="you-title">
+    <h2 id="you-title">Who's looking?</h2>
+    <p class="hint">Pick your player. Your price lines and travel days are saved on this phone only.</p>
+    <div class="chips" id="players" role="radiogroup" aria-label="Pick your player"></div>
+    <div id="settings"></div>
+  </section>
+
+  <section class="card" id="flights" aria-labelledby="flights-title">
+    <h2 id="flights-title">Flights</h2>
+    <div id="flights-body"><p class="empty">Loading prices&hellip;</p></div>
+  </section>
+
+  <section class="card" id="hotels" aria-labelledby="hotels-title">
+    <h2 id="hotels-title">Hotels</h2>
+    <div id="hotels-body"><p class="empty">Loading prices&hellip;</p></div>
+  </section>
+
+  <section class="card" id="crew" aria-labelledby="crew-title">
+    <h2 id="crew-title">The crew</h2>
+    <ul class="crew" id="crew-list"></ul>
+  </section>
+</main>
+
+<footer class="wrap footer" id="footer"></footer>
+
+<div class="tooltip" id="tooltip" role="status" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
