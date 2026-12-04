@@ -1,0 +1,23 @@
+# Deny by default. This repository is public: only the exact paths listed below are
+# tracked, and each new tracked file gets its own anchored line, added on purpose.
+# Everything else in this folder stays local and untracked.
+*
+!/.gitignore
+!/.gitattributes
+!/.githooks/
+!/.githooks/pre-commit
+!/.githooks/pre-merge-commit
+!/.githooks/content-patterns.json
+!/README.md
+!/config/
+!/config/trip.json
+!/scripts/
+!/scripts/check-prices.mjs
+!/scripts/build-site.mjs
+!/site/
+!/site/index.html
+!/site/style.css
+!/site/app.js
+!/.github/
+!/.github/workflows/
+!/.github/workflows/prices.yml

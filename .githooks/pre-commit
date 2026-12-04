@@ -1,0 +1,451 @@
+#!/usr/bin/env python
+"""
+Pre-commit hook for credential scanning.
+
+Purpose
+-------
+Block accidental commits of real credentials (API keys, private keys,
+assigned secret values), while letting documentation prose that merely
+*mentions* the word "credentials" or "token" through unhindered.
+
+Strategy
+--------
+1. Filename rules: refuse to commit files whose path looks credential-bearing
+   (e.g. `*.pem`, `.env`, `credentials.json`, files under `secrets/`). Every
+   staged path, whitelisted or not.
+2. Content rules: scan file contents for credential-*shaped* strings only.
+   Bare words like "token" or "credentials" in prose do NOT match — the regex
+   requires a credential value, prefix, or assignment.
+3. Whitelist: certain documentation and config files (CLAUDE.md/AGENTS.md/
+   REFERENCE.md and friends, plus this hook itself) are exempt from the two
+   prose-shaped patterns only. Provider key prefixes, PEM blocks and JWTs are
+   scanned in every file (safety-layer audit D7, 2026-09-26).
+4. Output: a finding is reported by path, line number and label. The matched
+   text is never printed, so a true positive puts neither a secret nor a private
+   literal into a terminal or an agent transcript (decision P15, 2026-09-26).
+5. Patterns: rules 1 and 2 are read from content-patterns.json beside this
+   file; when it cannot be read, every commit is blocked (decision P5, 2026-09-26).
+6. Review log: every committed file under reviews/, the ledger and each record,
+   only gains lines at its end, and none is deleted; in a merge, no line either
+   parent holds is lost. The owner lifts this for one commit with LEDGER_REPAIR=1
+   from his own terminal (G6, 2026-09-28).
+
+Usage
+-----
+git runs it with no arguments, and pre-merge-commit beside it runs it with --merge
+for a merge git concludes itself (no branch guard). `pre-commit --scan-index <base>` runs every scan over the
+index against <base> instead of HEAD, with no branch guard, and prints the line
+`pre-commit: scan-index base=<sha> paths=<n>`: review-skill's commit-ledger-row.ps1
+scans a temporary index read from main this way (G1's proving run, B6-4 and B6-14).
+The two overrides, ALLOW_MAIN_COMMIT and LEDGER_REPAIR, are the owner's: inside
+Claude Code, which sets CLAUDECODE in every command it runs, both are ignored.
+
+Exit codes
+----------
+0 = no problems (commit proceeds)
+1 = credential-shaped content or a denylisted literal found (commit blocked)
+2 = an argument misused, or --scan-index's base is not a commit (nothing scanned)
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+
+
+# The filename rules and the two content classes live in content-patterns.json beside
+# this file (decision P5, 2026-09-26). STRUCTURAL: shapes honest prose does not produce
+# (provider key prefixes, PEM private key blocks, JWTs), scanned in every text file.
+# PROSE: shapes documentation produces when it describes credentials; the whitelisted
+# files are exempt from these and nothing else (audit D7). A file that cannot be read
+# blocks every commit: a scan that could not load its patterns has not run.
+PATTERNS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "content-patterns.json")
+
+
+def load_patterns() -> tuple[list, list, list]:
+    def rx(e: dict) -> re.Pattern:
+        return re.compile(e["regex"], re.IGNORECASE if "i" in e["flags"] else 0)
+    with open(PATTERNS_FILE, "r", encoding="utf-8") as fh:
+        data = json.load(fh)
+    loaded = ([rx(e) for e in data["filename"]],
+              [(e["label"], rx(e)) for e in data["structural"]],
+              [(e["label"], rx(e)) for e in data["prose"]])
+    if not all(loaded):
+        raise ValueError("a pattern class is empty")
+    return loaded
+
+
+try:
+    FILENAME_BLOCKED, STRUCTURAL_PATTERNS, PROSE_PATTERNS = load_patterns()
+    PATTERNS_ERROR = ""
+except (OSError, ValueError, KeyError, TypeError, re.error) as exc:
+    FILENAME_BLOCKED, STRUCTURAL_PATTERNS, PROSE_PATTERNS = [], [], []
+    PATTERNS_ERROR = f"{type(exc).__name__}: {exc}"
+
+CONTENT_PATTERNS = STRUCTURAL_PATTERNS + PROSE_PATTERNS
+
+
+# Exempt from PROSE_PATTERNS only (audit D7, 2026-09-26): these files discuss
+# credentials in prose. They are still scanned for STRUCTURAL_PATTERNS, and still
+# pass the filename rules and the denylist scan.
+WHITELIST = [
+    re.compile(p, re.IGNORECASE)
+    for p in [
+        r"^\.gitignore$",
+        r"^\.githooks/",
+        r"(^|/)CLAUDE\.md$",
+        r"(^|/)AGENTS\.md$",
+        r"(^|/)REFERENCE\.md$",
+        r"(^|/)CAPABILITIES\.md$",
+        r"(^|/)CONFIDENTIALITY\.md$",
+        r"(^|/)CONVENTIONS\.md$",
+        r"(^|/)MCPS\.md$",
+        r"(^|/)README\.md$",
+        r"(^|/)constants\.py$",
+        r"(^|/)guards\.py$",
+    ]
+]
+
+
+def whitelisted(path: str) -> bool:
+    return any(p.search(path) for p in WHITELIST)
+
+
+# --- Local literal denylist (private names and other sensitive literals) ---
+# Held in a gitignored local file so sensitive literals never enter the tracked hook.
+# Absence is NON-FATAL (fail-open for the literal check only): the hook warns and skips it,
+# while every pattern-based and credential check still runs.
+DENYLIST_PATH = os.path.join(".githooks", "local-denylist.txt")
+
+
+def load_denylist() -> tuple[list[str], bool]:
+    """Return (literals, present). Missing file => ([], False)."""
+    try:
+        with open(DENYLIST_PATH, "r", encoding="utf-8", errors="replace") as fh:
+            raw = fh.read()
+    except OSError:
+        return [], False
+    lits = [
+        ln.strip()
+        for ln in raw.split("\n")
+        if ln.strip() and not ln.lstrip().startswith("#")
+    ]
+    return lits, True
+
+
+def scan_denylist(text: str, literals: list[str]) -> list[tuple[int, str]]:
+    """Case-insensitive substring match. Returns (line_no, entry_label) - NEVER the literal."""
+    if not literals:
+        return []
+    low = [lit.lower() for lit in literals]
+    hits: list[tuple[int, str]] = []
+    for n, line in enumerate(text.split("\n"), 1):
+        ll = line.lower()
+        for i, lit in enumerate(low):
+            if lit in ll:
+                hits.append((n, f"#{i + 1}"))
+                break
+    return hits
+
+
+def filename_blocked(path: str) -> bool:
+    return any(p.search(path) for p in FILENAME_BLOCKED)
+
+
+def scan_content(text: str, prose: bool = True) -> list[tuple[int, str]]:
+    """Returns (line_no, label) per match, never the matched text (P15).
+
+    prose=False skips PROSE_PATTERNS, for a whitelisted file (audit D7).
+    """
+    patterns = CONTENT_PATTERNS if prose else STRUCTURAL_PATTERNS
+    hits: list[tuple[int, str]] = []
+    for line_num, line in enumerate(text.split("\n"), 1):
+        for label, pattern in patterns:
+            if pattern.search(line):
+                hits.append((line_num, label))
+    return hits
+
+
+def staged_files(base: list[str]) -> list[str]:
+    result = subprocess.run(
+        ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR", *base],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:  # nothing scanned is a refusal, never a pass (A4-M5)
+        print("pre-commit: git diff failed, so nothing was scanned; commit blocked:", result.stderr, file=sys.stderr)
+        sys.exit(1)
+    return [f for f in result.stdout.strip().split("\n") if f]
+
+
+def staged_content(path: str) -> str:
+    result = subprocess.run(
+        ["git", "show", f":{path}"],
+        capture_output=True,
+        text=True,
+        errors="replace",
+    )
+    if result.returncode != 0:  # a staged file that cannot be read was not scanned (A4-M5)
+        print(f"pre-commit: git show failed for {path}, so it was not scanned; commit blocked", file=sys.stderr)
+        sys.exit(1)
+    return result.stdout
+
+
+BINARY_EXTS = (
+    ".png", ".jpg", ".jpeg", ".gif", ".pdf", ".zip", ".tar", ".gz",
+    ".xlsx", ".xlsm", ".xls", ".docx", ".doc", ".pptx", ".ppt",
+    ".woff", ".woff2", ".ttf", ".otf", ".ico",
+)
+
+
+# G12 (2026-09-28): no message tells anyone to commit with this hook skipped. personal bans
+# it, no repository's procedure uses it, and the harness refuses it.
+FALSE_POSITIVE = (
+    "A verified false positive is never committed with this hook skipped. Reword the staged\n"
+    "text; or the repository owner narrows the local denylist, his own untracked file, or\n"
+    "rules a change to .githooks/content-patterns.json or an exemption in this hook."
+)
+
+
+def owner_override(name: str) -> bool:
+    """ALLOW_MAIN_COMMIT or LEDGER_REPAIR, the owner's, honoured only outside Claude Code, which
+    sets CLAUDECODE in every command it runs (proving of B1, A4-H1, 2026-09-28)."""
+    if os.environ.get(name) != "1":
+        return False
+    if os.environ.get("CLAUDECODE"):
+        print(f"pre-commit: {name} is ignored inside Claude Code; it is the owner's, from his own terminal",
+              file=sys.stderr)
+        return False
+    return True
+
+
+# --- G6: the review log is append-only (record 066 A4-M4, 2026-09-28) ---
+# Every committed file under reviews/, the ledger and each record, only gains lines at its end
+# and is never deleted or renamed: a re-review is a new record. In a merge, concluded by
+# `git commit` or by git itself through pre-merge-commit, rows may join anywhere but no line
+# either parent holds may be lost. Rows were lost on 2026-09-13 (record 020). Checked before
+# anything else is scanned; LEDGER_REPAIR is the owner's override.
+def git_bytes(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], capture_output=True)
+
+
+def review_log_problems(base: list[str], merging: bool = False) -> list[str]:
+    if owner_override("LEDGER_REPAIR"):
+        return []
+    heads: list[str] = []
+    merge_file = git_bytes("rev-parse", "--git-path", "MERGE_HEAD").stdout.decode().strip()
+    if not base and merge_file and os.path.exists(merge_file):
+        with open(merge_file, encoding="utf-8") as fh:
+            heads = fh.read().split()
+    if merging and not heads:  # pre-merge-commit runs before git writes MERGE_HEAD, but git names
+        words = os.environ.get("GIT_REFLOG_ACTION", "").split()  # the merged commits, as typed, here
+        for word in words[1:] if words[:1] == ["merge"] else []:
+            sha = git_bytes("rev-parse", "--verify", "--quiet", f"{word}^{{commit}}").stdout.decode().strip()
+            heads += [sha] if sha else []
+        if not heads:
+            print("pre-commit: could not tell which commit is being merged; review log checked against HEAD only",
+                  file=sys.stderr)
+    merging = merging or bool(heads)
+    problems: dict[str, str] = {}
+    for against in [base] + [[h] for h in heads]:
+        status = git_bytes("diff", "--cached", "--no-renames", "-z", "--name-status", *against, "--", "reviews/")
+        if status.returncode:
+            return ["reviews/: git diff failed, so the check did not run"]
+        fields = status.stdout.decode("utf-8", "replace").split("\0")
+        for code, path in zip(fields[0::2], fields[1::2]):
+            if not path or code == "A":
+                continue
+            if code != "M":
+                problems[path] = "deleted" if code == "D" else f"changed ({code})"
+            elif merging:
+                stat = git_bytes("diff", "--cached", "--no-renames", "-z", "--numstat", *against, "--", path)
+                rows = [r.split("\t") for r in stat.stdout.decode("utf-8", "replace").split("\0") if r.count("\t") == 2]
+                if stat.returncode or any(r[2] == path and r[1] != "0" for r in rows):
+                    problems[path] = f"loses or changes a line of {against[0][:12] if against else 'HEAD'}"
+            else:
+                old = git_bytes("show", f"{against[0] if against else 'HEAD'}:{path}")
+                new = git_bytes("show", f":{path}")
+                keep = old.stdout if old.stdout.endswith(b"\n") or not old.stdout else old.stdout + b"\n"  # D1-F2
+                if old.returncode or new.returncode or not new.stdout.startswith(keep):
+                    problems[path] = "changed other than by lines added at its end"
+    return [f"{path}: {why}" for path, why in problems.items()]
+
+
+def branch_guard() -> int:
+    """Refuse direct commits on main/master, for humans and agents alike.
+
+    Finished work lands on main by MERGE only (a merge in progress is allowed
+    through via MERGE_HEAD; fast-forward merges run no hooks at all). For the
+    rare deliberate main commit, the owner sets ALLOW_MAIN_COMMIT=1 for that one
+    command, from his own terminal: inside Claude Code it is ignored.
+    Added 2026-08-15 at the repository owner's direction: work happens on
+    branches, main stays clean.
+    """
+    if owner_override("ALLOW_MAIN_COMMIT"):
+        return 0
+    head = subprocess.run(
+        ["git", "symbolic-ref", "--quiet", "--short", "HEAD"],
+        capture_output=True, text=True,
+    ).stdout.strip()
+    if head not in ("main", "master"):
+        return 0
+    git_dir = subprocess.run(
+        ["git", "rev-parse", "--git-dir"],
+        capture_output=True, text=True,
+    ).stdout.strip()
+    if git_dir and os.path.exists(os.path.join(git_dir, "MERGE_HEAD")):
+        return 0
+    bar = "=" * 70
+    print("\n" + bar, file=sys.stderr)
+    print(f"DIRECT COMMIT ON '{head}' BLOCKED", file=sys.stderr)
+    print(bar, file=sys.stderr)
+    print("Work happens on a branch; main receives finished work by merge.", file=sys.stderr)
+    print("Fix:", file=sys.stderr)
+    print("  git switch -c <short-branch-name>   # takes your staged work with it", file=sys.stderr)
+    print("  git commit                          # commit there instead", file=sys.stderr)
+    print("Deliberate exception (rare; the owner's own terminal only):", file=sys.stderr)
+    print("  ALLOW_MAIN_COMMIT=1 git commit ...", file=sys.stderr)
+    print(bar + "\n", file=sys.stderr)
+    return 1
+
+
+def main(argv: list[str]) -> int:
+    # --scan-index <base>: every scan below against <base>, not HEAD, and no branch guard,
+    # which polices `git commit` and has none to police here. --merge: pre-merge-commit's call,
+    # a merge git concludes itself, which may land on main. git passes this hook no arguments.
+    base: list[str] = []
+    merging = argv == ["--merge"]
+    if argv and not merging:
+        sha = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{argv[-1]}^{{commit}}"],
+                             capture_output=True, text=True).stdout.strip()
+        if len(argv) != 2 or argv[0] != "--scan-index" or not sha:
+            print("pre-commit: usage --scan-index <commit> | --merge; nothing was scanned", file=sys.stderr)
+            return 2
+        base = [sha]
+    elif not merging and branch_guard() != 0:
+        return 1
+
+    if PATTERNS_ERROR:
+        bar = "=" * 70
+        print("\n" + bar, file=sys.stderr)
+        print("CREDENTIAL PATTERNS UNREADABLE - Commit Blocked", file=sys.stderr)
+        print(bar, file=sys.stderr)
+        print(f"{PATTERNS_FILE}\n  {PATTERNS_ERROR}", file=sys.stderr)
+        print("Nothing was scanned. Restore .githooks/content-patterns.json, then retry.", file=sys.stderr)
+        print(bar + "\n", file=sys.stderr)
+        return 1
+
+    review_log = review_log_problems(base, merging)
+    if review_log:
+        bar = "=" * 70
+        print("\n" + bar, file=sys.stderr)
+        print("REVIEW LOG CHANGED - Commit Blocked", file=sys.stderr)
+        print(bar, file=sys.stderr)
+        for p in review_log:
+            print(f"  {p}", file=sys.stderr)
+        print("\nThe review log only grows: the ledger and each committed record gain lines at their\n"
+              "end and never lose or change one; a re-review is a new record. A repair the\n"
+              "repository owner has ruled is his to commit from his own terminal, with\n"
+              "LEDGER_REPAIR=1 set for that one commit; inside Claude Code it is ignored.", file=sys.stderr)
+        print(bar + "\n", file=sys.stderr)
+        return 1
+
+    files = staged_files(base)
+    if base:  # the caller checks this line, so a hook that ignored --scan-index cannot pass (B6)
+        print(f"pre-commit: scan-index base={base[0]} paths={len(files)}")
+    if not files:
+        return 0
+
+    denylist, denylist_present = load_denylist()
+    if not denylist_present:
+        print(
+            "\npre-commit note: .githooks/local-denylist.txt absent; literal denylist check "
+            "skipped (pattern and credential checks still run).",
+            file=sys.stderr,
+        )
+
+    filename_problems: list[str] = []
+    content_problems: list[tuple[str, list[tuple[int, str]]]] = []
+    denylist_problems: list[tuple[str, list[tuple[int, str]]]] = []
+
+    for path in files:
+        is_binary = path.lower().endswith(BINARY_EXTS)
+        text = "" if is_binary else staged_content(path)
+
+        # The denylist scan runs REGARDLESS of the credential whitelist (a whitelisted
+        # CLAUDE.md or README could still leak a private literal).
+        if text:
+            den = scan_denylist(text, denylist)
+            if den:
+                denylist_problems.append((path, den))
+
+        # Credential scans below. The filename rules apply to every path; the
+        # whitelist exempts a file from the prose-shaped patterns only (audit D7).
+        if filename_blocked(path):
+            filename_problems.append(path)
+            continue
+
+        if is_binary:
+            continue
+
+        if not text:
+            continue
+
+        hits = scan_content(text, prose=not whitelisted(path))
+        if hits:
+            content_problems.append((path, hits))
+
+    if not filename_problems and not content_problems and not denylist_problems:
+        return 0
+
+    credential_issue = bool(filename_problems or content_problems)
+    literal_issue = bool(denylist_problems)
+
+    bar = "=" * 70
+    print("\n" + bar, file=sys.stderr)
+    if literal_issue and credential_issue:
+        print("DENYLISTED LITERAL + CREDENTIAL ISSUE - Commit Blocked", file=sys.stderr)
+    elif literal_issue:
+        print("DENYLISTED LITERAL FOUND - Commit Blocked", file=sys.stderr)
+    else:
+        print("CREDENTIAL LEAK DETECTED - Commit Blocked", file=sys.stderr)
+    print(bar, file=sys.stderr)
+
+    if denylist_problems:
+        print("\nLocal denylist literal(s) found in staged content:\n", file=sys.stderr)
+        for path, hits in denylist_problems:
+            locs = ", ".join(f"line {n} (entry {idx})" for n, idx in hits)
+            print(f"  {path}: {locs}", file=sys.stderr)
+        print(
+            "\nThese match an entry in .githooks/local-denylist.txt. The matched text is NOT\n"
+            "printed here. Remove the sensitive literal before committing.",
+            file=sys.stderr,
+        )
+
+    if filename_problems:
+        print("\nFiles with credential-bearing names:\n", file=sys.stderr)
+        for p in filename_problems:
+            print(f"  {p}", file=sys.stderr)
+
+    if content_problems:
+        print("\nFiles with credential-shaped content (matched text deliberately not printed):\n", file=sys.stderr)
+        for path, hits in content_problems:
+            locs = ", ".join(f"line {n} [{label}]" for n, label in hits)
+            print(f"  {path}: {locs}", file=sys.stderr)
+
+    print(bar, file=sys.stderr)
+    if credential_issue:
+        print("To fix credential issues:", file=sys.stderr)
+        print("  1. Remove the credential and rotate it.", file=sys.stderr)
+        print("  2. Keep secrets in a GitHub Actions secret or a gitignored .env, never in a tracked file.", file=sys.stderr)
+        print("  3. Re-stage and retry.", file=sys.stderr)
+    print("\n" + FALSE_POSITIVE, file=sys.stderr)
+    print(bar + "\n", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
