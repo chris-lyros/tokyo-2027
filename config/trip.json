@@ -1,0 +1,49 @@
+{
+  "title": "Tokyo 2027 price tracker",
+  "event": {
+    "name": "MagicCon Tokyo 2027",
+    "venue": "Makuhari Messe, Chiba",
+    "nearestStation": "Kaihin-Makuhari (JR Keiyo Line), about 5 minutes' walk; about 30 minutes from Tokyo Station",
+    "start": "2027-05-14T10:00:00+09:00",
+    "end": "2027-05-16T18:00:00+09:00",
+    "officialPage": "https://mctokyo.mtgfestivals.com/en-us.html"
+  },
+  "crew": [
+    { "slot": 1, "nickname": "Daddy", "home": "MEL" },
+    { "slot": 2, "nickname": "Bot", "home": "MEL" },
+    { "slot": 3, "nickname": "Wonder Boy", "home": "MEL" },
+    { "slot": 4, "nickname": "The Planeswalker", "home": "MEL" }
+  ],
+  "flights": {
+    "origins": ["MEL"],
+    "destinations": ["NRT", "HND"],
+    "outboundDates": ["2027-05-11", "2027-05-12", "2027-05-13"],
+    "returnDates": ["2027-05-17", "2027-05-18"],
+    "cabin": "Economy",
+    "adults": 1,
+    "currency": "AUD",
+    "source": "Google Flights via SerpApi"
+  },
+  "hotels": {
+    "checkIn": "2027-05-13",
+    "checkOut": "2027-05-17",
+    "rooms": 2,
+    "adultsPerRoom": 2,
+    "currency": "AUD",
+    "priceBasis": "per room per night, averaged over the stay",
+    "source": "Xotelo (TripAdvisor partner rates)",
+    "shortlist": [
+      { "id": "apa-makuhari", "name": "APA Hotel & Resort Tokyo Bay Makuhari", "area": "near-venue", "tier": "Budget", "note": "1 min walk to the venue", "xoteloKey": "g298158-d301220" },
+      { "id": "springs-makuhari", "name": "Hotel Springs Makuhari", "area": "near-venue", "tier": "Mid", "note": "3 min from Kaihin-Makuhari station", "xoteloKey": "g298158-d1087772" },
+      { "id": "new-otani-makuhari", "name": "Hotel New Otani Makuhari", "area": "near-venue", "tier": "Upper", "note": "1 min walk to the venue", "xoteloKey": "g298158-d301297" },
+      { "id": "toyoko-yaesu", "name": "Toyoko Inn Tokyo Eki Yaesu Kitaguchi", "area": "central", "tier": "Budget", "note": "Tokyo Station, about 30 min to the venue", "xoteloKey": "g14129520-d12335709" },
+      { "id": "fresa-kyobashi", "name": "Sotetsu Fresa Inn Tokyo Kyobashi", "area": "central", "tier": "Mid", "note": "Near Tokyo Station", "xoteloKey": "g1066444-d2269017" },
+      { "id": "ryumeikan", "name": "Hotel Ryumeikan Tokyo", "area": "central", "tier": "Upper-mid", "note": "Opposite the Yaesu North exit", "xoteloKey": "g14129520-d1479297" }
+    ]
+  },
+  "quota": {
+    "serpapiMonthly": 250,
+    "capPercent": 80
+  },
+  "staleAfterHours": 36
+}
