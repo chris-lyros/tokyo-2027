@@ -1,0 +1,13 @@
+#!/usr/bin/env python
+"""git runs this, not pre-commit, for a merge it concludes itself, with no conflict. It runs
+pre-commit beside it with --merge, so such a merge meets the review log check (G6: no line of
+HEAD, or of the merged commit git names in GIT_REFLOG_ACTION, lost) and every scan as a commit
+does; the branch guard is skipped, since a merge is how main receives work and git has not yet
+written MERGE_HEAD when this runs (proving of B1, B6-2 and D1-F1, 2026-09-28). Rebase and
+cherry-pick run neither hook."""
+import os
+import runpy
+import sys
+
+sys.argv = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "pre-commit"), "--merge"]
+runpy.run_path(sys.argv[0], run_name="__main__")

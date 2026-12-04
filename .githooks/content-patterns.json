@@ -1,0 +1,31 @@
+{
+  "about": "The pre-commit hook's filename and content patterns, in Python re. Flags \"i\" is case-insensitive. The hook refuses every commit when this file cannot be read.",
+  "filename": [
+    {"flags": "i", "regex": "(^|/)\\.env(\\.[^/]*)?$"},
+    {"flags": "i", "regex": "(^|/)credentials?(\\.[^/]+)?$"},
+    {"flags": "i", "regex": "(^|/)secrets?\\.[^/]+$"},
+    {"flags": "i", "regex": "(^|/)secrets/"},
+    {"flags": "i", "regex": "(^|/)\\.secrets/"},
+    {"flags": "i", "regex": "\\.pem$"},
+    {"flags": "i", "regex": "\\.key$"},
+    {"flags": "i", "regex": "\\.p12$"},
+    {"flags": "i", "regex": "\\.pfx$"},
+    {"flags": "i", "regex": "\\.vault$"},
+    {"flags": "i", "regex": "^n8n-credentials.*\\.json$"},
+    {"flags": "i", "regex": "(^|/)api[_-]keys?\\.[^/]+$"},
+    {"flags": "i", "regex": "service[_-]account.*\\.json$"}
+  ],
+  "structural": [
+    {"label": "AWS access key", "flags": "", "regex": "\\b(?:AKIA|ASIA)[A-Z0-9]{16,}\\b"},
+    {"label": "Stripe live/test key", "flags": "", "regex": "\\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{16,}\\b"},
+    {"label": "GitHub fine-grained or classic token", "flags": "", "regex": "\\b(?:ghp|gho|ghu|ghs|ghr|github_pat)_[A-Za-z0-9_]{20,}\\b"},
+    {"label": "Slack token", "flags": "", "regex": "\\bxox[abps]-[A-Za-z0-9-]{10,}\\b"},
+    {"label": "Google API key", "flags": "", "regex": "\\bAIza[0-9A-Za-z_-]{30,}\\b"},
+    {"label": "PEM private key block", "flags": "", "regex": "-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----"},
+    {"label": "JWT", "flags": "", "regex": "\\beyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b"}
+  ],
+  "prose": [
+    {"label": "Bearer token literal", "flags": "i", "regex": "Bearer\\s+[A-Za-z0-9_\\-.=]{20,}"},
+    {"label": "credential assignment", "flags": "i", "regex": "(?:api[_-]?key|secret|password|passwd|access[_-]?token|auth[_-]?token|client[_-]?secret|private[_-]?key)\\s*[:=]\\s*[\\\"']?[A-Za-z0-9+/=_\\-]{16,}[\\\"']?"}
+  ]
+}
