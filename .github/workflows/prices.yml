@@ -1,0 +1,103 @@
+name: Price check
+
+on:
+  schedule:
+    # Daily at 20:17 UTC: 07:17 in Melbourne during daylight saving, 06:17 after it ends.
+    # An odd minute, because GitHub delays scheduled runs at the start of the hour.
+    - cron: '17 20 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+# Nothing by default; each job asks for only what it needs.
+permissions: {}
+
+concurrency:
+  group: price-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    # A push to main only redeploys the site; it never spends search quota.
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # push the new price row to the data branch (never main)
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch the data branch (public, no credentials)
+        run: |
+          if git ls-remote --exit-code --heads "https://github.com/${GITHUB_REPOSITORY}.git" data >/dev/null; then
+            git clone --quiet --depth 1 --branch data --single-branch "https://github.com/${GITHUB_REPOSITORY}.git" databranch
+          else
+            git init --quiet -b data databranch
+          fi
+
+      - name: Check prices
+        env:
+          SERPAPI_API_KEY: ${{ secrets.SERPAPI_API_KEY }}
+        run: node scripts/check-prices.mjs --data databranch
+
+      - name: Commit the price row to the data branch
+        working-directory: databranch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add history.json quota.json insights.json README.md
+          if git diff --cached --quiet; then
+            echo 'Nothing new to commit.'
+            exit 0
+          fi
+          git commit --quiet -m "Price check $(date -u +%Y-%m-%dT%H:%MZ)"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          # The token goes in through git's environment config, never on a command line.
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0='http.https://github.com/.extraheader'
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          git push --quiet "https://github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/data
+
+  deploy:
+    needs: check
+    if: ${{ !cancelled() && (needs.check.result == 'success' || needs.check.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read # check out the code
+      pages: write # publish to GitHub Pages
+      id-token: write # prove the deployment came from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch the latest price data (public, no credentials)
+        run: |
+          if git ls-remote --exit-code --heads "https://github.com/${GITHUB_REPOSITORY}.git" data >/dev/null; then
+            git clone --quiet --depth 1 --branch data --single-branch "https://github.com/${GITHUB_REPOSITORY}.git" databranch
+          else
+            mkdir databranch
+          fi
+
+      - name: Build the site
+        run: node scripts/build-site.mjs --data databranch --out _site
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
