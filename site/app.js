@@ -67,6 +67,12 @@
   // ---------- data helpers ----------
   const checks = () => (Array.isArray(HISTORY.checks) ? HISTORY.checks : []);
   const lastCheck = () => checks()[checks().length - 1] || null;
+  const lastFlightCheck = () => [...checks()].reverse().find((c) => (c.flights || []).length) || null;
+
+  // "Check it" links: plain searches on the booking sites, opened by the viewer (no scraping).
+  const flightLink = (pair) => `https://www.google.com/travel/flights?hl=en-AU&gl=AU&curr=AUD&q=${encodeURIComponent(`Flights to TYO from ${pair.origin} on ${pair.out} through ${pair.back}`)}`;
+  const hotelLink = (hotel) => `https://www.tripadvisor.com.au/Hotel_Review-${encodeURIComponent(hotel.xoteloKey)}-Reviews.html`;
+  const outLink = (href, text, cls) => el('a', { href, class: cls, target: '_blank', rel: 'noopener noreferrer' }, text);
 
   function pairs() {
     const f = TRIP.flights;
@@ -330,7 +336,8 @@
     const s = settings();
     const body = $('#flights-body');
     const f = TRIP.flights;
-    const intro = el('p', { class: 'hint', text: `From ${f.origins.join(', ')} to Tokyo (${f.destinations.join(' or ')}), ${f.cabin.toLowerCase()} return, per person. Cheapest found on each check.` });
+    const lf = lastFlightCheck();
+    const intro = el('p', { class: 'hint', text: `From ${f.origins.join(', ')} to Tokyo (${f.destinations.join(' or ')}), ${f.cabin.toLowerCase()} return, per person, checked every ${f.everyDays > 1 ? `${f.everyDays === 2 ? 'second' : `${f.everyDays}th`} day` : 'day'}${lf ? ` (last ${melTime.format(new Date(lf.at))})` : ''}. Tap any price to check it on Google Flights.` });
     if (!checks().length) {
       body.replaceChildren(intro, el('p', { class: 'empty', text: 'No flight prices yet. The first check runs soon.' }));
       return;
@@ -361,7 +368,8 @@
           el('div', { class: 'stat' }, el('span', { class: 'k', text: 'Since last check' }), el('span', { class: 'v' }, fmtChange(st.change))),
           el('div', { class: 'stat' }, el('span', { class: 'k', text: 'Lowest seen' }), el('span', { class: 'v', text: AUD.format(st.lowest) })),
           el('div', { class: 'stat' }, el('span', { class: 'k', text: 'Google typical' }), el('span', { class: 'v', text: g.band ? `${AUD.format(g.band[0])}–${AUD.format(g.band[1])}` : '–' }))),
-        meterView(meterFor(st.cur.v, st, s.flightLine, g.level))));
+        meterView(meterFor(st.cur.v, st, s.flightLine, g.level)),
+        el('p', { class: 'cta' }, outLink(flightLink(pair), 'Check this fare on Google Flights ↗', 'button'))));
 
       kids.push(el('h3', { text: 'Price trend for your pick' }));
       const legend = [el('span', {}, el('i', { style: 'border-color:var(--mark-line)' }), 'our daily checks')];
@@ -388,13 +396,14 @@
           const isBest = pick && pick.pair.key === p.key;
           const cls = [inWindow ? '' : 'out', isBest ? 'best' : ''].filter(Boolean).join(' ');
           if (!st) {
-            row.append(el('td', { class: cls || null, text: '–' }));
+            row.append(el('td', { class: cls || null }, outLink(flightLink(p), el('span', {}, '–', el('span', { class: 'tiny', text: 'not yet' })), 'cell-link')));
           } else {
             const e = st.cur.e;
             const stops = s.directOnly ? 'direct' : (e.stops === 0 ? 'direct' : `${e.stops} stop${e.stops === 1 ? '' : 's'}`);
-            row.append(el('td', { class: cls || null, 'aria-label': `Out ${dayLabel(out)}, home ${dayLabel(back)}: ${AUD.format(st.cur.v)}` },
-              AUD.format(st.cur.v), st.drop ? ' ▼' : '', st.cur.v <= s.flightLine ? ' ✓' : '',
-              el('span', { class: 'tiny', text: stops })));
+            row.append(el('td', { class: cls || null },
+              outLink(flightLink(p), el('span', { 'aria-label': `Out ${dayLabel(out)}, home ${dayLabel(back)}: ${AUD.format(st.cur.v)}, opens Google Flights` },
+                AUD.format(st.cur.v), st.drop ? ' ▼' : '', st.cur.v <= s.flightLine ? ' ✓' : '',
+                el('span', { class: 'tiny', text: stops })), 'cell-link')));
           }
         }
         tbody.append(row);
@@ -402,7 +411,7 @@
     }
     table.append(tbody);
     kids.push(el('div', { class: 'grid-wrap' }, table));
-    kids.push(el('p', { class: 'small', text: '✓ under your line · ▼ new lowest price · dimmed: outside your days' }));
+    kids.push(el('p', { class: 'small', text: '✓ under your line · ▼ new lowest price · dimmed: outside your days · tap a price to check it' }));
     body.replaceChildren(...kids);
   }
 
@@ -427,7 +436,7 @@
       if (!st) {
         return el('div', { class: 'hotel' },
           el('div', { class: 'top' }, el('div', {}, el('p', { class: 'name', text: hotel.name }), el('p', { class: 'note', text: hotel.note })), el('span', { class: 'tier', text: hotel.tier })),
-          el('p', { class: 'small', text: 'No price found on the last check.' }));
+          el('p', { class: 'small' }, 'No price found on the last check. ', outLink(hotelLink(hotel), 'See deals ↗', 'link')));
       }
       const perPerson = st.cur.v / h.adultsPerRoom;
       const under = perPerson <= s.hotelLine;
@@ -444,7 +453,8 @@
           st.drop ? el('span', { class: 'flag drop', text: 'PRICE DROP' }) : null,
           el('span', { class: `flag ${under ? 'under' : 'over'}`, text: under ? `${AUD.format(Math.round(perPerson))} each/night: under your line` : `${AUD.format(Math.round(perPerson))} each/night: over your line` }),
           el('span', {}, 'Change: ', fmtChange(st.change)),
-          el('span', { text: `Lowest ${AUD.format(st.lowest)} · via ${st.cur.e.provider}` })));
+          el('span', { text: `Lowest ${AUD.format(st.lowest)} · via ${st.cur.e.provider}` }),
+          outLink(hotelLink(hotel), 'See deals ↗', 'link')));
     };
     const group = (area, title) => {
       const list = rows.filter((r) => r.hotel.area === area);
@@ -495,13 +505,17 @@
     const lc = lastCheck();
     const ev = TRIP.event;
     $('#event-line').textContent = `Four mates. One con: ${ev.name} at ${ev.venue}, 14–16 May. Prices watched daily so nobody has to.`;
-    $('#checked-line').textContent = lc ? `Last checked ${melTime.format(new Date(lc.at))} Melbourne time` : 'Waiting for the first price check';
+    const lf = lastFlightCheck();
+    $('#checked-line').textContent = lc
+      ? `Hotels checked ${melTime.format(new Date(lc.at))} · flights ${lf ? melTime.format(new Date(lf.at)) : 'not yet'} (Melbourne time)`
+      : 'Waiting for the first price check';
   }
 
   function renderFooter() {
     const lc = lastCheck();
     const kids = [];
-    kids.push(el('p', {}, `Last checked: ${lc ? `${melTime.format(new Date(lc.at))} Melbourne time` : 'not yet'}.`));
+    const lf = lastFlightCheck();
+    kids.push(el('p', {}, `Hotels last checked: ${lc ? `${melTime.format(new Date(lc.at))}` : 'not yet'}. Flights last checked: ${lf ? `${melTime.format(new Date(lf.at))}` : 'not yet'}. Melbourne time.`));
     if (QUOTA && QUOTA.plan) {
       const pct = Math.min(100, (QUOTA.used / QUOTA.plan) * 100);
       const capPct = (QUOTA.cap / QUOTA.plan) * 100;
@@ -514,7 +528,24 @@
     $('#footer').replaceChildren(...kids);
   }
 
+  function renderHow() {
+    const f = TRIP.flights;
+    const h = TRIP.hotels;
+    const span = (dates) => `${shortDay(dates[0])} to ${shortDay(dates[dates.length - 1])} May`;
+    const items = [
+      `A bot checks flights every ${f.everyDays === 2 ? 'second day' : (f.everyDays > 1 ? `${f.everyDays} days` : 'day')} and ${h.shortlist.length} hotels every day, early morning Melbourne time, and posts the cheapest prices here.`,
+      `Flights: ${f.origins.join(', ')} to Tokyo, ${f.adults} adult, ${f.cabin.toLowerCase()}, out ${span(f.outboundDates)}, home ${span(f.returnDates)}. Other dates are not checked.`,
+      `Hotels: ${shortDay(h.checkIn)} to ${shortDay(h.checkOut)} May, ${h.priceBasis}. Some hotels show no price until booking sites list May 2027.`,
+      'This is a public page, not an app: no logins, and anyone with the link can see it.',
+      'The player buttons and ?p= links only put your nickname on the page. Your price lines and days are saved on this phone only: nobody else sees them, and clearing your browser wipes them.',
+      'Prices can be a day or two old and leave out bags and seat fees. Tap a price to check it live before you book.',
+      'The buy-or-wait meter is banter, not advice.',
+    ];
+    $('#how-list').replaceChildren(...items.map((t) => el('li', { text: t })));
+  }
+
   function renderAll() {
+    renderHow();
     renderHeader();
     renderPlayers();
     renderSettings();

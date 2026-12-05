@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 // Daily price check for the Tokyo 2027 tracker. Node 18 or later (built-in fetch), no dependencies.
 //
-//   node scripts/check-prices.mjs --data <dir> [--flight-limit N] [--hotel-limit N] [--no-flights] [--no-hotels]
+//   node scripts/check-prices.mjs --data <dir> [--flight-limit N] [--hotel-limit N] [--no-flights] [--no-hotels] [--force-flights]
+//
+// Flights are checked only every flights.everyDays days (counted from 1 January 1970, so the
+// rhythm never doubles up at a month end); --force-flights checks them on any day (a manual run).
+// Hotels are checked on every run.
 //
 // Flights: Google Flights results via SerpApi. The key is read from SERPAPI_API_KEY, sent only to
 // serpapi.com, and never printed, logged or stored. Hotels: Xotelo, which needs no key.
@@ -24,6 +28,7 @@ function parseArgs(argv) {
     hotelLimit: Infinity,
     flights: true,
     hotels: true,
+    forceFlights: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
@@ -33,6 +38,7 @@ function parseArgs(argv) {
     else if (a === '--hotel-limit') args.hotelLimit = Number(argv[++i]);
     else if (a === '--no-flights') args.flights = false;
     else if (a === '--no-hotels') args.hotels = false;
+    else if (a === '--force-flights') args.forceFlights = true;
     else throw new Error(`unknown argument: ${a}`);
   }
   if (!args.data) throw new Error('--data <dir> is required');
@@ -287,9 +293,10 @@ function trendCells(series) {
 function renderReadme(cfg, history, quota) {
   const checks = history.checks;
   const last = checks[checks.length - 1];
+  const lastFlights = [...checks].reverse().find((c) => (c.flights || []).length);
   const lines = [];
   lines.push('# Latest prices', '');
-  lines.push(`Last checked: ${MEL.format(new Date(last.at))} Melbourne time. Prices are indicative and change constantly: check before you book.`, '');
+  lines.push(`Hotels last checked: ${MEL.format(new Date(last.at))} Melbourne time. Flights last checked: ${lastFlights ? `${MEL.format(new Date(lastFlights.at))} Melbourne time` : 'not yet'} (every ${cfg.flights.everyDays || 1} days). Prices are indicative and change constantly: check before you book.`, '');
   lines.push(`## Flights: Melbourne to Tokyo (Narita or Haneda), ${cfg.flights.cabin.toLowerCase()} return, 1 adult`, '');
   lines.push('| Out | Back | Cheapest now | Airline | Stops | Since last check | Lowest seen |');
   lines.push('|---|---|---|---|---|---|---|');
@@ -352,7 +359,10 @@ async function main() {
   quota.cap = cap;
 
   const check = { at: now.toISOString().replace(/\.\d{3}Z$/, 'Z'), flights: [], hotels: [], notes: [] };
-  if (args.flights) await checkFlights(cfg, args, quota, check, insights);
+  const every = Math.max(1, Math.floor(Number(cfg.flights.everyDays) || 1));
+  const flightsDue = args.forceFlights || Math.floor(now.getTime() / 86400000) % every === 0;
+  if (args.flights && !flightsDue) check.notes.push(`flights not due today (checked every ${every} days)`);
+  if (args.flights && flightsDue) await checkFlights(cfg, args, quota, check, insights);
   if (args.hotels) await checkHotels(cfg, args, check);
 
   quota.pausedUntil = quota.used >= cap || check.flights.some((f) => f.status === 'paused') ? nextMonthStart(now) : null;

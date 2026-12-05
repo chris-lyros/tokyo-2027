@@ -236,6 +236,28 @@ table.dates td .tiny { display: block; font-size: 0.68rem; font-weight: 500; col
 .quota .cap { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--lantern); }
 .footer a { color: var(--neon-cyan); }
 
+/* how this works */
+.how details summary { cursor: pointer; font-weight: 700; font-size: 1.02rem; list-style-position: inside; }
+.how details[open] summary { margin-bottom: 8px; }
+.how ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 0.9rem; display: grid; gap: 6px; }
+
+/* check-it links */
+.cta { margin: 14px 0 0; }
+a.button {
+  display: inline-block;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(78, 230, 255, 0.12);
+  border: 1px solid rgba(78, 230, 255, 0.5);
+  color: var(--neon-cyan);
+  font-weight: 650;
+  text-decoration: none;
+}
+a.link { color: var(--neon-cyan); text-decoration: underline; text-underline-offset: 2px; }
+table.dates td { padding: 0; }
+a.cell-link { display: block; padding: 8px 4px; color: inherit; text-decoration: none; border-radius: 10px; }
+a.cell-link:focus-visible { outline: 2px solid var(--neon-cyan); outline-offset: 1px; }
+
 /* tooltip */
 .tooltip {
   position: fixed;
