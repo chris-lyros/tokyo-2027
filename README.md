@@ -8,7 +8,10 @@ Four mates from Melbourne are heading to MagicCon Tokyo: 14 to 16 May 2027, Maku
 
 ## Status
 
-Version 1: view only, no logins. Not live yet.
+Live since 5 December 2026. Version 1: view only, no logins.
+
+- Each player can add `?p=1` to `?p=4` to the end of the site link to open it as themselves.
+- A hotel shows "No price found" until booking sites list rates for May 2027.
 
 ## What the site shows
 
