@@ -10,7 +10,8 @@ Four mates from Melbourne are heading to MagicCon Tokyo: 14 to 16 May 2027, Maku
 
 Live since 5 December 2026. Version 1: view only, no logins.
 
-- Each player can add `?p=1` to `?p=4` to the end of the site link to open it as themselves.
+- Each player can add `?p=1` to `?p=4` to the end of the site link to put their nickname on the page. Settings stay in that phone's browser only: there are no logins and nothing is shared.
+- Tap any flight price to open that search on Google Flights; each hotel links to its review page.
 - A hotel shows "No price found" until booking sites list rates for May 2027.
 
 ## What the site shows
@@ -31,8 +32,8 @@ Live since 5 December 2026. Version 1: view only, no logins.
 The workflow [`.github/workflows/prices.yml`](.github/workflows/prices.yml) runs once a day at 20:17 UTC (7:17 am Melbourne time during daylight saving, 6:17 am after it ends).
 
 1. The check job runs [`scripts/check-prices.mjs`](scripts/check-prices.mjs):
-   - six flight searches: out Tuesday 11, Wednesday 12 or Thursday 13 May, home Monday 17 or Tuesday 18 May;
-   - six hotel lookups.
+   - every second day, twelve flight searches: out Monday 10 to Thursday 13 May, home Monday 17 to Wednesday 19 May (a manual run always includes them);
+   - every day, six hotel lookups.
 2. It adds one row to `history.json` on the `data` branch. It never commits to `main`.
 3. The deploy job builds the site from `main` plus the data branch ([`scripts/build-site.mjs`](scripts/build-site.mjs)) and publishes it to GitHub Pages.
 
@@ -42,7 +43,7 @@ Trip settings (dates, hotels, player slots) live in [`config/trip.json`](config/
 
 ## Quota
 
-The flight source's free plan allows 250 searches a month. Six searches a day is about 186 a month (74%).
+The flight source's free plan allows 250 searches a month. Twelve searches every second day is at most 192 a month (77%).
 
 The check reads the month's usage and stops flight searches at 200 (80%). The site then says flight checks are paused until the 1st. Hotel lookups use a separate free source that needs no key.
 

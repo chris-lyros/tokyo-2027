@@ -41,7 +41,9 @@ jobs:
       - name: Check prices
         env:
           SERPAPI_API_KEY: ${{ secrets.SERPAPI_API_KEY }}
-        run: node scripts/check-prices.mjs --data databranch
+          # A manual run always checks flights; the daily schedule checks them every second day.
+          FORCE_FLIGHTS: ${{ github.event_name == 'workflow_dispatch' && '--force-flights' || '' }}
+        run: node scripts/check-prices.mjs --data databranch $FORCE_FLIGHTS
 
       - name: Commit the price row to the data branch
         working-directory: databranch
