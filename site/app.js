@@ -477,7 +477,7 @@
     const out = [];
     const lc = lastCheck();
     if (!lc) {
-      out.push(el('div', { class: 'banner info' }, el('strong', { text: 'No price checks yet' }), 'The price bot runs once a day, early morning Melbourne time.'));
+      out.push(el('div', { class: 'banner info' }, el('strong', { text: 'No price checks yet' }), 'The price bot usually runs once a day; GitHub often starts it hours late, so the time varies.'));
     } else {
       const ageH = (Date.now() - Date.parse(lc.at)) / 3600000;
       if (ageH > (TRIP.staleAfterHours || 36)) {
@@ -533,7 +533,7 @@
     const h = TRIP.hotels;
     const span = (dates) => `${shortDay(dates[0])} to ${shortDay(dates[dates.length - 1])} May`;
     const items = [
-      `A bot checks flights every ${f.everyDays === 2 ? 'second day' : (f.everyDays > 1 ? `${f.everyDays} days` : 'day')} and ${h.shortlist.length} hotels every day, early morning Melbourne time, and posts the cheapest prices here.`,
+      `A bot checks flights every ${f.everyDays === 2 ? 'second day' : (f.everyDays > 1 ? `${f.everyDays} days` : 'day')} and ${h.shortlist.length} hotels every day, and posts the cheapest prices here. It usually runs once a day; GitHub often starts it hours late, so the time varies.`,
       `Flights: ${f.origins.join(', ')} to Tokyo, ${f.adults} adult, ${f.cabin.toLowerCase()}, out ${span(f.outboundDates)}, home ${span(f.returnDates)}. Other dates are not checked.`,
       `Hotels: ${shortDay(h.checkIn)} to ${shortDay(h.checkOut)} May, ${h.priceBasis}. Some hotels show no price until booking sites list May 2027.`,
       'This is a public page, not an app: no logins, and anyone with the link can see it.',

@@ -2,9 +2,11 @@ name: Price check
 
 on:
   schedule:
-    # Daily at 20:17 UTC: 07:17 in Melbourne during daylight saving, 06:17 after it ends.
+    # Daily at 15:17 UTC: 02:17 in Melbourne during daylight saving, 01:17 after it ends.
+    # GitHub often starts scheduled runs hours late (about 5.5 hours on the first runs),
+    # so this aims early and the page promises no clock time.
     # An odd minute, because GitHub delays scheduled runs at the start of the hour.
-    - cron: '17 20 * * *'
+    - cron: '17 15 * * *'
   workflow_dispatch:
   push:
     branches: [main]

@@ -29,7 +29,7 @@ Live since 5 December 2026. Version 1: view only, no logins.
 
 ## How the check runs
 
-The workflow [`.github/workflows/prices.yml`](.github/workflows/prices.yml) runs once a day at 20:17 UTC (7:17 am Melbourne time during daylight saving, 6:17 am after it ends).
+The workflow [`.github/workflows/prices.yml`](.github/workflows/prices.yml) usually runs once a day. It is scheduled for 15:17 UTC (2:17 am Melbourne time during daylight saving, 1:17 am after it ends), but GitHub often starts scheduled runs hours late, so the time varies.
 
 1. The check job runs [`scripts/check-prices.mjs`](scripts/check-prices.mjs):
    - every second day, twelve flight searches: out Monday 10 to Thursday 13 May, home Monday 17 to Wednesday 19 May (a manual run always includes them);
