@@ -1,10 +1,10 @@
 {
   "month": "2026-12",
-  "used": 18,
+  "used": 30,
   "usedSource": "account",
   "plan": 250,
   "cap": 200,
   "planReported": 250,
   "pausedUntil": null,
-  "updatedAt": "2026-12-06T01:40:00Z"
+  "updatedAt": "2026-12-07T01:51:52Z"
 }
