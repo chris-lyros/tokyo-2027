@@ -1,6 +1,6 @@
 # Latest prices
 
-Hotels last checked: 26 Dec 2026, 7:33 am Melbourne time. Flights last checked: 26 Dec 2026, 7:33 am Melbourne time (every 2 days). Prices are indicative and change constantly: check before you book.
+Hotels last checked: 27 Dec 2026, 6:25 am Melbourne time. Flights last checked: 26 Dec 2026, 7:33 am Melbourne time (every 2 days). Prices are indicative and change constantly: check before you book.
 
 ## Flights: Melbourne to Tokyo (Narita or Haneda), economy return, 1 adult
 
@@ -23,11 +23,11 @@ Hotels last checked: 26 Dec 2026, 7:33 am Melbourne time. Flights last checked: 
 
 | Hotel | Area | Per room per night | Each, for 4 nights | Since last check | Lowest seen |
 |---|---|---|---|---|---|
-| APA Hotel & Resort Tokyo Bay Makuhari | Near the venue | $331 | $662 | down $2 | $229 |
-| Hotel Springs Makuhari | Near the venue | $600 | $1,200 | up $290 | $230 |
-| Hotel New Otani Makuhari | Near the venue | $699 | $1,398 | up $270 | $337 |
-| Hotel Mystays Kanda | Central Tokyo | $124 | $248 | down $1 | $123 |
-| Sotetsu Fresa Inn Tokyo Kyobashi | Central Tokyo | $184 | $368 | down $1 | $169 |
+| APA Hotel & Resort Tokyo Bay Makuhari | Near the venue | $331 | $662 | no change | $229 |
+| Hotel Springs Makuhari | Near the venue | $473 | $946 | down $127 | $230 |
+| Hotel New Otani Makuhari | Near the venue | $352 | $704 | down $347 | $337 |
+| Hotel Mystays Kanda | Central Tokyo | $124 | $248 | no change | $123 |
+| Sotetsu Fresa Inn Tokyo Kyobashi | Central Tokyo | $184 | $368 | no change | $169 |
 | Hotel Ryumeikan Tokyo | Central Tokyo | - | - | - | - |
 
 Free flight searches used this month: 126 of 250 (checks stop at 200, which is 80%).
